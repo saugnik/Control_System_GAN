@@ -1,0 +1,70 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.env
+.venv
+.venv*
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Datasets and Models
+*.npy
+*.pth
+*.pt
+dataset/
+saved_models/
+
+# MATLAB Installer extractions and large binaries
+matlab_R2025b_Windows.exe
+_temp_matlab_R2025b_Windows/
+appdata/
+bin/
+derived/
+extern/
+help/
+interprocess/
+java/
+licenses/
+platform/
+polyspace/
+resources/
+rtw/
+simulink/
+sys/
+toolbox/
+ui/
+d681-4ab1-a874-c8bc/
+license_agreement.txt
+patents.txt
+trademarks.txt
+VersionInfo.xml
+
+# IDEs
+.idea/
+.vscode/
+
+# Other
+*.log
