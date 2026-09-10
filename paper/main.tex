@@ -1,0 +1,1342 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsfonts}
+\usepackage{amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}
+
+% Figures are written to figures/ by run_experiments.py.
+\graphicspath{{../figures/}{figures/}{./}{images/}}
+
+\newtheorem{theorem}{Theorem}
+
+% Placeholder marker for results not yet measured.
+\newcommand{\TBD}{\textcolor{red}{\textbf{TBD}}}
+% \Rv{key} prints the measured value if results.tex defines it, else a red TBD.
+% results.tex is written by run_experiments.py; the paper compiles either way.
+\newcommand{\Rv}[1]{\ifcsname R@#1\endcsname\csname R@#1\endcsname\else\TBD\fi}
+\InputIfFileExists{../results.tex}{}{\InputIfFileExists{results.tex}{}{}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%% sn-jnl compatibility layer %%%%%%%%%%%%%%%%%%%%%%%%%
+\makeatletter
+\newcommand{\orgdiv}[1]{#1}
+\newcommand{\orgname}[1]{#1}
+\newcommand{\orgaddress}[1]{#1}
+\newcommand{\street}[1]{#1}
+\newcommand{\postcode}[1]{#1}
+\newcommand{\city}[1]{#1}
+\newcommand{\state}[1]{#1}
+\newcommand{\country}[1]{#1}
+\newcommand{\fnm}[1]{#1}
+\newcommand{\sur}[1]{\ #1}
+
+\gdef\sn@title{}\gdef\sn@authors{}\gdef\sn@affils{}\gdef\sn@emails{}
+\gdef\sn@abstract{}\gdef\sn@keywords{}
+\renewcommand{\title}[2][]{\gdef\sn@title{#2}}
+\def\author{\@ifstar\sn@author\sn@author}
+\newcommand{\sn@author}[2][]{\g@addto@macro\sn@authors{#2\quad}}
+\newcommand{\email}[1]{\g@addto@macro\sn@emails{\texttt{#1}\quad}}
+\def\affil{\@ifstar\sn@affil\sn@affil}
+\newcommand{\sn@affil}[2][]{\g@addto@macro\sn@affils{#2\par}}
+\renewcommand{\abstract}[1]{\gdef\sn@abstract{#1}}
+\newcommand{\keywords}[1]{\gdef\sn@keywords{#1}}
+
+\renewcommand{\maketitle}{%
+  \begin{center}
+    {\LARGE\bfseries\sn@title\par}\vspace{1.2em}
+    {\large\sn@authors\par}\vspace{0.8em}
+    {\small\sn@affils}\vspace{0.4em}
+    {\footnotesize\sn@emails\par}
+  \end{center}
+  \vspace{0.5em}
+  \begin{quotation}\noindent{\bfseries Abstract\quad}\sn@abstract\end{quotation}
+  \ifx\sn@keywords\@empty\else
+    \noindent{\small\textbf{Keywords:} \sn@keywords\par}\fi
+  \vspace{1.5em}}
+
+% Bold run-in heading, as in sn-jnl.
+\newcommand{\bmhead}[1]{\medskip\noindent{\bfseries #1}\par\nobreak\smallskip}
+% sn-jnl table rule and table-note commands.
+\newcommand{\botrule}{\bottomrule}
+\renewcommand{\footnotetext}[1]{\par\smallskip{\footnotesize #1}}
+% Bibliography scaffolding emitted by the Springer .bst.
+\newcommand{\bibcommenthead}{}
+\newenvironment{barticle}{}{}
+\newenvironment{bchapter}{}{}
+\newenvironment{bbook}{}{}
+\newenvironment{botherref}{}{}
+\makeatother
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+\title[Physics-Informed GAN Fault Detection in Closed-Loop Control]{Physics-Informed Generative Adversarial Learning for Unsupervised Fault Detection and Trajectory Correction in Closed-Loop Control Systems}
+
+\author*[1]{\fnm{Saugnik} \sur{Aich}}\email{Saugnik.Aich2023@iem.edu.in}
+
+\author[1]{\fnm{Debashmita} \sur{Kundu}}\email{Debashmita.Kundu2023@iem.edu.in}
+
+\affil*[1]{\orgdiv{Department of Electrical Engineering}, \orgname{Institute of Engineering and Management}, \orgaddress{\city{Kolkata}, \country{India}}}
+
+\abstract{Reliable operation of cyber--physical control systems depends on
+timely detection of sensor and actuator faults. Model-based diagnosis needs an
+accurate analytical model and a known fault signature; supervised learning needs
+labelled fault data. Both are scarce for rare failures. We present a
+physics-informed LSTM--GAN trained only on healthy trajectories of a CartPole
+plant operated under a stabilizing LQR controller. A window is scored by the
+residual of a generator latent search, and the same search returns a corrected
+trajectory under a composite objective that combines reconstruction fidelity,
+adversarial plausibility, temporal smoothness and consistency with the known
+plant dynamics. Detection is evaluated against a discriminator-score baseline
+and against LSTM autoencoder, LSTM predictor, PCA, isolation-forest and
+one-class SVM baselines; correction is evaluated quantitatively against
+ground-truth healthy signals; and the corrected state is fed back to the
+controller so that the benefit is measured in closed-loop tracking terms. The
+reconstruction score attains an ROC AUC of \Rv{det.gan.auc} and an $F_1$ of
+\Rv{det.gan.f1}\,\% at a validation-selected operating point, against
+\Rv{det.disc.auc} for the discriminator score. Data are split at the episode
+level, the threshold is selected on a held-out validation split, and the
+detector is additionally tested on fault types never seen during threshold
+selection. Because the closed-loop plant is tightly regulated, fault severity is
+defined in units of the healthy channel standard deviation rather than in
+absolute units; the severity sweep reports where detection degrades to chance.}
+
+\keywords{Generative adversarial networks, LSTM, fault detection, trajectory
+correction, physics-informed learning, fault-tolerant control, unsupervised
+learning, digital twin}
+
+\maketitle
+
+% results.tex defines R@meta.provisional only for a reduced-scale run. A smoke
+% run and a full run otherwise produce identical-looking tables, so the banner
+% is what stops a 3-epoch number reaching a submission.
+\ifcsname R@meta.provisional\endcsname
+  \begin{center}\fcolorbox{red}{yellow!25}{\parbox{0.9\textwidth}{\centering
+  \textbf{\color{red}PROVISIONAL RESULTS.} The values in this draft come from a
+  reduced-scale run (\texttt{-{}-quick}) intended only to verify the pipeline.
+  Regenerate with \texttt{python run\_experiments.py} before circulating or
+  submitting.}}\end{center}\vspace{1em}
+\fi
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}\label{sec:intro}
+
+Dynamic control systems---robotic manipulators, power converters, aerial
+vehicles and industrial plants---operate as safety-critical cyber--physical
+systems. An undetected sensor or actuator fault can propagate into instability.
+Detecting such faults early, and reconstructing the corrupted signal well enough
+for the controller to keep using it, is a central problem in condition
+monitoring.
+
+Two families of methods exist. Model-based approaches---active disturbance
+rejection control \cite{yuan2013adrc}, adaptive and robust control
+\cite{ishikura2019crane,li2010dcmotor}, integral reinforcement-learning output
+feedback \cite{zhu2015irl}, data-driven optimal control
+\cite{zhang2019datadriven} and sliding-mode observers \cite{qiao2014smc}---are
+provably stable but require an accurate analytical model and explicit knowledge
+of the fault signature. Data-driven approaches learn behaviour from
+measurements, but supervised fault classifiers need labelled fault examples,
+which are rare by construction \cite{zhang2020gearbox,li2024uav}.
+
+This motivates one-class anomaly detection: train only on healthy data and flag
+deviation from the learned norm. Generative adversarial networks
+\cite{goodfellow2014gan,creswell2018overview} suit this setting because they
+implicitly learn the distribution of normal data. How the trained GAN scores
+anomalies matters. Using the discriminator output is tempting but unreliable,
+because the discriminator is optimized to reject the generator's samples rather
+than arbitrary faults. The AnoGAN family
+\cite{schlegl2017anogan,schlegl2019fanogan} instead scores a sample by its
+reconstruction residual under the generator, an idea also used by GAN fault
+detectors for wind-turbine gearboxes \cite{zhang2020gearbox}, UAV sensors
+\cite{li2024uav}, rolling bearings \cite{wei2023tffdgan} and multivariate
+process data \cite{li2019madgan}.
+
+Reconstruction scoring alone, however, leaves two gaps that matter to a control
+engineer. First, a smooth reconstruction is not necessarily a
+\emph{dynamically admissible} one: nothing in a reconstruction, adversarial and
+smoothness objective forces the corrected trajectory to satisfy the equations of
+motion of the plant. Second, a corrected trajectory that is never returned to
+the controller demonstrates nothing about fault tolerance.
+
+\bmhead{Contributions}
+\begin{enumerate}
+\item A sequence GAN with LSTM generator and discriminator, trained only on
+healthy trajectories collected under a \emph{stabilizing controller}, so that
+the learned normality is that of the closed-loop plant rather than an
+uncontrolled one.
+\item A reconstruction-based one-class detector whose threshold is selected on a
+held-out validation split, with episode-level train/validation/test separation
+to eliminate leakage between overlapping windows.
+\item A \emph{physics-consistent} correction objective that adds a dynamic
+residual term $\mathcal{L}_{\mathrm{phys}}$ to the reconstruction, adversarial
+and smoothness terms, so the corrected window is constrained by the plant model
+rather than only by smoothness.
+\item A quantitative evaluation of correction against ground-truth healthy
+signals (RMSE, MAE, NRMSE, correction improvement), against strong
+reconstruction baselines, and under fault-severity sweeps and unseen fault
+types.
+\item A closed-loop evaluation in which the corrected state is fed back to the
+controller, reported with IAE, ISE, ITAE, overshoot and control effort,
+together with detection delay, false-alarm rate and measured inference cost.
+\end{enumerate}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Related work}\label{sec:related}
+
+\subsection{Model-based and adaptive control}
+Disturbance-observer and adaptive techniques dominate classical fault-tolerant
+control. Linear active disturbance rejection control lumps coupling and
+disturbances into a total disturbance estimated by an extended state observer
+\cite{yuan2013adrc}; adaptive laws compensate uncertain parameters in crane
+\cite{ishikura2019crane} and DC-motor \cite{li2010dcmotor} systems; integral
+reinforcement learning yields suboptimal output-feedback controllers without
+full model knowledge \cite{zhu2015irl}; data-driven optimal control handles
+structured time-varying uncertainty \cite{zhang2019datadriven}; and sliding-mode
+control with a linear extended state observer and Bouc--Wen compensation
+achieves precise actuation despite hysteresis \cite{qiao2014smc}. These methods
+depend on hand-derived models. Our approach uses the model only as a soft
+constraint on reconstruction, not as the detection mechanism.
+
+\subsection{GAN-based fault and anomaly detection}
+Training a generative model on healthy data and scoring deviations is a standard
+unsupervised diagnosis paradigm. Zhang et al.\ use a GAN to rebalance imbalanced
+wind-turbine gearbox data \cite{zhang2020gearbox}; a CVAE--GAN performs zero-shot
+UAV-sensor fault detection using reconstruction error as the anomaly score
+\cite{li2024uav}; TF-FDGAN combines a time--frequency transform with a
+Wasserstein GAN for bearing faults \cite{wei2023tffdgan}; and MAD-GAN scores
+multivariate time series with a combined reconstruction and discrimination loss
+\cite{li2019madgan}. AnoGAN \cite{schlegl2017anogan} and f-AnoGAN
+\cite{schlegl2019fanogan} established the latent-search and encoder-based
+reconstruction scoring our detector builds upon.
+
+\subsection{Physics-informed learning}
+Physics-informed neural networks embed governing equations in the training
+objective \cite{raissi2019pinn}. We apply the same idea at inference time: the
+latent search that produces the corrected window is penalised by the residual of
+the CartPole equations of motion, so plausibility is defined by the dynamics
+rather than by smoothness alone.
+
+\subsection{Classical one-class baselines}
+Reconstruction-error detection with LSTM autoencoders
+\cite{malhotra2016lstmae}, isolation forests \cite{liu2008iforest} and one-class
+SVMs \cite{scholkopf2001ocsvm} are the standard points of comparison for any new
+one-class detector, and are included here so that the contribution of the
+adversarial component is separable from the contribution of reconstruction
+scoring itself.
+
+\subsection{Data-driven and networked control}
+Beyond single plants, learning-based methods support large-scale systems:
+conditional tabular GANs augment scarce data for desert-highway management
+\cite{chang2024sandsea}; multi-agent structures coordinate urban traffic
+\cite{huang2019traffic}; and distributed model predictive control stabilizes
+nonlinear networked systems under asynchronous communication
+\cite{zhou2017dmpc}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Preliminaries}\label{sec:prelim}
+
+\subsection{Generative adversarial networks}
+A GAN \cite{goodfellow2014gan} consists of a generator $G$ and a discriminator
+$D$ playing the two-player minimax game
+\begin{equation}
+\min_{G}\max_{D}\;
+\mathbb{E}_{x\sim p_{\mathrm{data}}}\!\left[\log D(x)\right]
++\mathbb{E}_{z\sim p_z}\!\left[\log\!\left(1-D(G(z))\right)\right],
+\label{eq:gan}
+\end{equation}
+where $z\sim\mathcal{N}(0,I)$ is a latent noise vector.
+
+\subsection{LSTM networks}
+Long short-term memory units \cite{hochreiter1997lstm} model temporal
+dependencies through gated cell states, which suits the sequential state
+trajectories of a control system. Both networks here are recurrent.
+
+\subsection{Plant, controller and state representation}
+We use the CartPole benchmark \cite{barto1983cartpole}, with cart mass $M$, pole
+mass $m$, half-length $l$ and sampling period $T_s$ listed in
+Table~\ref{tab:plant}. The continuous dynamics are written compactly as
+\begin{equation}
+\dot{x}(t)=f\!\left(x(t),u(t)\right),\qquad
+x=\left[x_c,\dot{x}_c,\theta,\dot{\theta}\right]^{\!\top},
+\label{eq:plantdyn}
+\end{equation}
+with $f$ the standard CartPole vector field.
+
+The equations of motion are integrated directly, by fixed-step fourth-order
+Runge--Kutta, rather than taken from the Gymnasium toolkit
+\cite{brockman2016gym}: that environment exposes only a discrete action
+$a\in\{0,1\}$, which can represent neither the continuous control law of
+\eqref{eq:controller} nor the force $u$ entering the physics residual
+\eqref{eq:lphys}.
+
+Healthy data are collected under a stabilizing state-feedback controller
+\begin{equation}
+u(t)=-K\left(x(t)-x_d(t)\right),
+\label{eq:controller}
+\end{equation}
+with gain $K$ obtained by LQR design on the linearisation of \eqref{eq:plantdyn}
+about the upright equilibrium, and $u$ saturated at $\pm|u|_{\max}$. The learned
+normality is therefore the closed-loop manifold, which is the operating regime a
+monitor would actually see in deployment.
+
+At each step the recorded system state is the five-dimensional vector
+\begin{equation}
+s_t=\left[x_c,\dot{x}_c,\theta,\dot{\theta},u\right],
+\label{eq:state}
+\end{equation}
+i.e.\ cart position, cart velocity, pole angle, pole angular velocity and the
+control input. A trajectory is a length-$T$ window
+$\mathbf{x}=[s_1,\dots,s_T]\in\mathbb{R}^{T\times 5}$.
+
+\subsection{State normalisation}\label{sec:normalisation}
+The five channels have different physical scales, so an unnormalised
+reconstruction loss is dominated by the largest-scale channel. Channel-wise
+statistics $(\mu_i,\sigma_i)$ are computed \emph{on the training split only} and
+applied as
+\begin{equation}
+\tilde{s}_i=\frac{s_i-\mu_i}{\sigma_i},
+\qquad
+\hat{s}_i=\sigma_i\tilde{s}_i+\mu_i,
+\label{eq:norm}
+\end{equation}
+so that training, scoring and correction all take place in normalised
+coordinates and outputs are mapped back for reporting.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Proposed method}\label{sec:method}
+
+Figure~\ref{fig:framework} summarises the framework and
+Figure~\ref{fig:closedloop_arch} the closed-loop deployment.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=8mm and 12mm,
+  box/.style={draw, thick, rounded corners=2pt, minimum width=26mm,
+              minimum height=9mm, align=center, font=\small},
+  ar/.style={-{Latex[length=2.5mm]}, thick}]
+\node[box] (data) {Healthy\\windows $\mathbf{x}$};
+\node[box, right=of data] (G) {Generator $G(z)$};
+\node[box, right=of G] (D) {Discriminator $D(\cdot)$};
+\node[box, below=12mm of G] (search) {Latent search\\$\min_z \mathcal{L}(z)$};
+\node[box, below left=10mm and 2mm of search] (score) {Anomaly score\\$a_R(\mathbf{x})$};
+\node[box, below right=10mm and 2mm of search] (corr) {Corrected window\\$\hat{\mathbf{x}}=G(z^*)$};
+\draw[ar] (data) -- (G);
+\draw[ar] (G) -- node[above, font=\scriptsize] {fake} (D);
+\draw[ar] (data.north) -- ++(0,6mm) -| node[pos=0.25, above, font=\scriptsize] {real} (D.north);
+\draw[ar] (G) -- (search);
+\draw[ar] (D.south) |- (search.east);
+\draw[ar] (search) -- (score);
+\draw[ar] (search) -- (corr);
+\end{tikzpicture}
+\caption{Control System GAN. The generator latent search provides both the
+anomaly score and the corrected trajectory; the discriminator supplies the
+adversarial training signal, a plausibility term in the correction objective,
+and a scoring baseline.}
+\label{fig:framework}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm and 8mm,
+  box/.style={draw, thick, rounded corners=2pt, minimum width=20mm,
+              minimum height=8mm, align=center, font=\scriptsize},
+  ar/.style={-{Latex[length=2.2mm]}, thick}]
+\node (ref) {$x_d$};
+\node[box, right=of ref] (ctrl) {Controller};
+\node[box, right=of ctrl] (plant) {CartPole\\plant};
+\node[box, right=of plant] (fault) {Fault\\injection};
+\node[box, below=8mm of fault] (gan) {GAN monitor\\detect + correct};
+\node[box, left=of gan] (sw) {Switch};
+\draw[ar] (ref) -- (ctrl);
+\draw[ar] (ctrl) -- node[above, font=\scriptsize] {$u$} (plant);
+\draw[ar] (plant) -- node[above, font=\scriptsize] {$y$} (fault);
+\draw[ar] (fault) -- node[right, font=\scriptsize] {$y_f$} (gan);
+\draw[ar] (gan) -- node[above, font=\scriptsize] {$\hat{y}$} (sw);
+\draw[ar] (sw) -| (ctrl.south);
+\end{tikzpicture}
+\caption{Closed-loop deployment. The monitor receives the possibly faulty
+measurement $y_f$, and the switch returns either $y_f$ or the corrected estimate
+$\hat{y}$ to the controller depending on the anomaly flag. Faults are injected
+at this point in the loop, so a sensor fault propagates through the control law
+rather than being applied to a recorded trajectory afterwards.}
+\label{fig:closedloop_arch}
+\end{figure}
+
+\subsection{Problem formulation}
+Let $p_{\mathrm{normal}}$ be the unknown distribution of healthy length-$T$
+windows; only samples from it are seen during training. At test time a window
+may be healthy or faulty. The goals are (i) to assign an anomaly score
+$a(\mathbf{x})$, (ii) for a faulty window to estimate a corrected window
+$\hat{\mathbf{x}}$ on the healthy manifold, and (iii) to keep the closed loop
+tracking when $\hat{\mathbf{x}}$ replaces the faulty measurement.
+
+\subsection{Generator and discriminator}
+The generator maps $z\in\mathbb{R}^{32}$ to a window: a linear layer lifts $z$ to
+a hidden state broadcast across the $T=50$ steps and decoded by a two-layer LSTM
+(64 units) and a linear projection to the five channels,
+\begin{equation}
+h=W_f z,\qquad
+\left[o_1,\dots,o_T\right]=\mathrm{LSTM}(\underbrace{h,\dots,h}_{T}),\qquad
+\hat{s}_t=W_o o_t .
+\label{eq:gen}
+\end{equation}
+The discriminator reads a window with a two-layer LSTM (64 units), takes the
+final hidden state $h_T$ and applies a sigmoid head
+$D(\mathbf{x})=\sigma(W_d h_T+b_d)\in(0,1)$. Activations, initialisation and
+gradient clipping are listed in Table~\ref{tab:hyper}.
+
+\subsection{Adversarial training}
+$G$ and $D$ are trained with the binary cross-entropy form of \eqref{eq:gan} and
+Adam \cite{kingma2015adam} ($\eta=2\times10^{-4}$, $\beta_1=0.5$,
+$\beta_2=0.999$). Each iteration updates $D$ on real healthy windows (label 1)
+and generated windows (label 0), then updates $G$ to maximise $D(G(z))$. Only
+healthy windows are ever shown.
+
+\subsection{Anomaly scoring}
+\bmhead{Reconstruction score (primary)}
+Following AnoGAN \cite{schlegl2017anogan}, a window is scored by how well the
+normal-trained generator can reproduce it:
+\begin{equation}
+z^*=\arg\min_z\left\|G(z)-\mathbf{x}\right\|_2^2,
+\qquad
+a_R(\mathbf{x})=\frac{1}{Td}\left\|G(z^*)-\mathbf{x}\right\|_2^2,
+\label{eq:recscore}
+\end{equation}
+with $d=5$, solved by Adam over $z$ for a fixed number of steps with random
+restarts, keeping the smallest residual. Latent initialisation, step budget,
+restart count and stopping tolerance are in Table~\ref{tab:hyper}.
+
+\bmhead{Discriminator score (baseline)}
+For comparison we also use $a_D(\mathbf{x})=1-D(\mathbf{x})$.
+
+\bmhead{Threshold selection}
+A fault is declared when $a(\mathbf{x})\ge\tau^*$. The threshold is chosen by
+Youden's $J$ statistic \cite{youden1950index},
+\begin{equation}
+\tau^*=\arg\max_\tau\left(\mathrm{TPR}(\tau)-\mathrm{FPR}(\tau)\right),
+\label{eq:youden}
+\end{equation}
+computed \emph{on the validation split only}. Test-set metrics are reported at
+that frozen threshold, so no test data enter threshold selection.
+
+\subsection{Physics-consistent trajectory correction}\label{sec:correction}
+Correction reuses the latent search of \eqref{eq:recscore} but regularises the
+solution for plausibility, smoothness and dynamic admissibility. With
+$\hat{\mathbf{x}}=G(z)$,
+\begin{align}
+\mathcal{L}_{\mathrm{rec}}   &= \tfrac{1}{T}\textstyle\sum_{t=1}^{T}\left\|G(z)_t-\tilde{x}_t\right\|_2^2, \label{eq:lrec}\\
+\mathcal{L}_{\mathrm{adv}}   &= 1-D(G(z)), \label{eq:ladv}\\
+\mathcal{L}_{\mathrm{smooth}}&= \tfrac{1}{T-1}\textstyle\sum_{t=1}^{T-1}\left\|G(z)_{t+1}-G(z)_t\right\|_2^2, \label{eq:lsm}\\
+\mathcal{L}_{\mathrm{phys}}  &= \tfrac{1}{T}\textstyle\sum_{t=1}^{T}\left\|\dot{\hat{x}}_t-f(\hat{x}_t,u_t)\right\|_2^2, \label{eq:lphys}
+\end{align}
+where $\dot{\hat{x}}_t$ is obtained by a first-order difference of the
+reconstructed states at sampling period $T_s$ and $f$ is the CartPole vector
+field of \eqref{eq:plantdyn}. The residual is evaluated in physical units and
+re-scaled channel-wise by the training standard deviations, so that no state
+channel dominates through its physical magnitude alone. The correction objective
+is
+\begin{equation}
+\mathcal{L}(z)=
+\lambda_r\mathcal{L}_{\mathrm{rec}}
++\lambda_a\mathcal{L}_{\mathrm{adv}}
++\lambda_s\mathcal{L}_{\mathrm{smooth}}
++\lambda_p\mathcal{L}_{\mathrm{phys}},
+\label{eq:correction}
+\end{equation}
+and the corrected window is $\hat{\mathbf{x}}=G(z^*)$. Weights are selected on
+the validation split (Table~\ref{tab:hyper}); their individual contributions are
+isolated in the ablation of Section~\ref{sec:ablation}. The distinction from a
+smoothness-only objective is substantive: smoothness admits any slowly varying
+signal, whereas \eqref{eq:lphys} penalises every trajectory that the plant
+cannot produce under the recorded input.
+
+\subsection{MATLAB/Simulink integration}
+The trained models are wrapped in a Python module exposing
+\texttt{detect\_anomaly}$(\cdot)$ and \texttt{correct\_signal}$(\cdot)$, called
+from MATLAB via the \texttt{py.} bridge. A Simulink loop streams the state
+vector \eqref{eq:state}, receives anomaly scores, and switches the controller
+input to the corrected trajectory when a fault is flagged
+(Figure~\ref{fig:closedloop_arch}). Whether this constitutes real-time operation
+is a measured question, answered against the sampling period in
+Section~\ref{sec:compute} rather than asserted.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Experiments}\label{sec:experiments}
+
+\subsection{Setup}\label{sec:setup}
+
+\begin{table}[h]
+\caption{Plant, controller and data-collection parameters}\label{tab:plant}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Cart mass $M$ / pole mass $m$ / half-length $l$ & 1.0\,kg / 0.1\,kg / 0.5\,m \\
+Gravity $g$ / force limit $|u|_{\max}$ & 9.8\,m\,s$^{-2}$ / 10\,N \\
+Sampling period $T_s$ & \Rv{setup.Ts} \\
+Integrator & fixed-step RK4 \\
+Controller & LQR state feedback, $K=\Rv{setup.K}$ \\
+Reference $x_d$ & \Rv{setup.ref} \\
+Episodes collected & \Rv{setup.episodes} \\
+Episode length & \Rv{setup.eplen} \\
+Window length $T$ / state channels & 50 / 5 \\
+Window stride & \Rv{setup.stride} \\
+Episode split (train / val / test) & \Rv{setup.split} \\
+Training windows & \Rv{setup.trainwindows} \\
+Healthy channel std $\sigma_i$ & \Rv{fault.scale} \\
+Hardware & \Rv{setup.hardware} \\
+Software versions & \Rv{setup.software} \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\caption{Model and training hyperparameters}\label{tab:hyper}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Latent dimension & 32 \\
+LSTM layers / hidden units & 2 / 64 \\
+Activations (generator / discriminator) & \Rv{hyper.actG} / \Rv{hyper.actD} \\
+Weight initialisation & \Rv{hyper.init} \\
+Gradient clipping & \Rv{hyper.clip} \\
+Batch size & 64 \\
+Optimizer & Adam ($\beta_1=0.5$, $\beta_2=0.999$) \\
+Learning rate & $2\times10^{-4}$ \\
+Training epochs & 30 \\
+Latent initialisation & \Rv{hyper.zinit} \\
+Latent search (steps / restarts) & 300 / 2 \\
+Latent stopping tolerance & \Rv{hyper.tol} \\
+Correction weights $(\lambda_r,\lambda_a,\lambda_s,\lambda_p)$ & $(1,\,0.1,\,5,\,\Rv{hyper.lamp})$ \\
+Independent runs (seeds) & \Rv{hyper.seeds} \\
+\botrule
+\end{tabular}
+\end{table}
+
+Data are split at the \emph{episode} level before windowing. This matters
+because consecutive windows within an episode overlap by $T-\text{stride}$
+samples, so a random window-level split places near-identical windows on both
+sides and inflates test performance. Windows are generated independently inside
+each split, and a window is labelled faulty only if it lies entirely after the
+fault initiation time, so that no window carries an ambiguous label.
+
+\subsection{Fault models}\label{sec:faults}
+Faults are injected from a fault-initiation time $t_f$ drawn uniformly within
+each episode. Let $y$ denote the fault-free measurement and $u$ the commanded
+input.
+
+\bmhead{Severity is dimensionless}
+Under the stabilizing controller of \eqref{eq:controller} the plant is tightly
+regulated: the healthy channel standard deviations $\sigma_i$ reported in
+Table~\ref{tab:plant} are small, and the pole angle in particular varies by
+roughly $10^{-2}$\,rad. A fault magnitude fixed in absolute units is therefore
+either invisible or trivially separable depending only on the LQR design, and
+does not transfer between controllers. All severities below are expressed as
+\emph{multiples of $\sigma_i$}, measured on the training split, which makes the
+sweep of Section~\ref{sec:severity} comparable across channels.
+
+\bmhead{Sensor noise}
+\begin{equation}
+y_{f,i}(t)=y_i(t)+\nu_i(t),\qquad \nu_i(t)\sim\mathcal{N}\!\left(0,(\kappa\sigma_i)^2\right),
+\label{eq:fnoise}
+\end{equation}
+applied to the four observed states, with nominal severity
+$\kappa=\Rv{fault.sigmarel}$.
+
+\bmhead{Sensor drift}
+\begin{equation}
+y_{f,i}(t)=y_i(t)+\alpha_i\left(t-t_f\right),\qquad
+\alpha_i=\frac{\kappa\sigma_i}{H},\qquad t\ge t_f,
+\label{eq:fdrift}
+\end{equation}
+so that severity $\kappa$ is the offset in channel-std units reached after
+$H=200$ steps. Affected channels are \Rv{fault.channels}; the drift persists to
+the end of the episode.
+
+\bmhead{Stuck actuator}
+\begin{equation}
+u_f(t)=
+\begin{cases}
+u(t), & t<t_f,\\
+\kappa\sigma_u,  & t\ge t_f,
+\end{cases}
+\label{eq:fstuck}
+\end{equation}
+with $\sigma_u$ the healthy input standard deviation. The anomaly here is as
+much the collapse of input variance as the value itself.
+
+\bmhead{Unseen faults}
+Held out from threshold selection and used only in
+Section~\ref{sec:unseen}: actuator bias, intermittent sensor dropout, sensor
+scaling, abrupt sensor bias and partial actuator loss, plus the compound cases
+drift$+$noise and sensor$+$actuator.
+
+\subsection{Detection performance}\label{sec:detection}
+
+\begin{table}[h]
+\caption{Anomaly-detection performance at the validation-selected threshold}\label{tab:detection}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Detector & AUC & Acc. & Prec. & Rec. & $F_1$ & FAR \\
+\midrule
+PCA & \Rv{det.pca.auc} & \Rv{det.pca.acc} & \Rv{det.pca.prec} & \Rv{det.pca.rec} & \Rv{det.pca.f1} & \Rv{det.pca.far} \\
+Isolation forest \cite{liu2008iforest} & \Rv{det.ifor.auc} & \Rv{det.ifor.acc} & \Rv{det.ifor.prec} & \Rv{det.ifor.rec} & \Rv{det.ifor.f1} & \Rv{det.ifor.far} \\
+One-class SVM \cite{scholkopf2001ocsvm} & \Rv{det.ocsvm.auc} & \Rv{det.ocsvm.acc} & \Rv{det.ocsvm.prec} & \Rv{det.ocsvm.rec} & \Rv{det.ocsvm.f1} & \Rv{det.ocsvm.far} \\
+LSTM autoencoder \cite{malhotra2016lstmae} & \Rv{det.ae.auc} & \Rv{det.ae.acc} & \Rv{det.ae.prec} & \Rv{det.ae.rec} & \Rv{det.ae.f1} & \Rv{det.ae.far} \\
+LSTM predictor & \Rv{det.pred.auc} & \Rv{det.pred.acc} & \Rv{det.pred.prec} & \Rv{det.pred.rec} & \Rv{det.pred.f1} & \Rv{det.pred.far} \\
+GAN discriminator $1-D$ & \Rv{det.disc.auc} & \Rv{det.disc.acc} & \Rv{det.disc.prec} & \Rv{det.disc.rec} & \Rv{det.disc.f1} & \Rv{det.disc.far} \\
+GAN reconstruction (ours) & \Rv{det.gan.auc} & \Rv{det.gan.acc} & \Rv{det.gan.prec} & \Rv{det.gan.rec} & \Rv{det.gan.f1} & \Rv{det.gan.far} \\
+\botrule
+\end{tabular}
+\footnotetext{Acc./Prec./Rec./$F_1$/FAR in \%. The two GAN rows are reported as
+mean $\pm$ standard deviation over the seeds listed in Table~\ref{tab:hyper};
+baseline rows are single-run. The threshold is selected on the validation split
+and frozen before test evaluation.}
+\end{table}
+
+Table~\ref{tab:detection} compares the scoring rules and baselines, and
+Figure~\ref{fig:roc} shows the ROC curves. The discriminator score performs near
+chance, which is expected: a GAN discriminator separates real data from the
+\emph{generator's} samples, not from real faults, so it generalises poorly to
+unseen anomalies. Whether the adversarial component itself adds value over plain
+reconstruction is settled by the LSTM-autoencoder row, not by the discriminator
+row.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_roc}
+\caption{ROC curves for the reconstruction detector, the discriminator baseline
+and the reconstruction baselines.}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_scores}
+\caption{Reconstruction-score distributions for healthy and faulty windows; the
+dashed line is the validation-selected operating threshold $\tau^*$.}
+\label{fig:scores}
+\end{figure}
+
+\subsection{Detection delay and false alarms}\label{sec:delay}
+A detector that eventually fires is not sufficient for control. For each fault
+type we report the detection delay
+\begin{equation}
+T_d=t_{\mathrm{detection}}-t_f
+\label{eq:delay}
+\end{equation}
+and the false-alarm rate over continuous healthy trajectories,
+\begin{equation}
+\mathrm{FAR}=\frac{N_{\mathrm{false\ alarms}}}{N_{\mathrm{healthy\ windows}}} .
+\label{eq:far}
+\end{equation}
+
+\begin{table}[h]
+\caption{Detection delay by fault type}\label{tab:delay}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Fault & Onset $t_f$ & Detection $t_d$ & Delay $T_d$ (steps / ms) \\
+\midrule
+Sensor noise    & \Rv{delay.noise.tf} & \Rv{delay.noise.td} & \Rv{delay.noise.delay} \\
+Sensor drift    & \Rv{delay.drift.tf} & \Rv{delay.drift.td} & \Rv{delay.drift.delay} \\
+Stuck actuator  & \Rv{delay.stuck.tf} & \Rv{delay.stuck.td} & \Rv{delay.stuck.delay} \\
+\botrule
+\end{tabular}
+\footnotetext{An entry that remains TBD indicates the detector did not cross the
+threshold before the end of the episode for that fault type.}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_delay}
+\caption{Anomaly score $a(t)$ along a continuous run. The solid vertical line is
+the fault onset $t_f$, the dash-dotted line the first threshold crossing.}
+\label{fig:delayfig}
+\end{figure}
+
+\subsection{Training dynamics}\label{sec:dynamics}
+Figure~\ref{fig:loss} shows the adversarial losses, plotted per iteration rather
+than per epoch: the per-epoch average smooths away the min--max oscillation the
+figure is meant to show. The theoretical equilibrium $2\ln 2\approx 1.386$ is
+marked for reference.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_loss}
+\caption{Generator and discriminator training losses, with the theoretical
+equilibrium $2\ln 2\approx 1.386$ marked.}
+\label{fig:loss}
+\end{figure}
+
+\subsection{Fault-severity analysis}\label{sec:severity}
+Detection is swept over severities $\kappa$ spanning an order of magnitude for
+each fault type (Figure~\ref{fig:severity}). Reporting a curve rather than a
+single operating point shows where the detector stops working, which is the
+information a practitioner needs.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_severity}
+\caption{AUC against fault severity, in units of the healthy channel standard
+deviation, for sensor noise, sensor drift and stuck actuator. The dashed line
+marks chance.}
+\label{fig:severity}
+\end{figure}
+
+\subsection{Unseen and compound faults}\label{sec:unseen}
+
+\begin{table}[h]
+\caption{Generalisation to fault types excluded from threshold selection}\label{tab:unseen}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Fault group & AUC & $F_1$ \\
+\midrule
+Known (noise, drift, stuck)             & \Rv{unseen.known.auc} & \Rv{unseen.known.f1} \\
+Actuator bias                           & \Rv{unseen.abias.auc} & \Rv{unseen.abias.f1} \\
+Intermittent sensor dropout             & \Rv{unseen.dropout.auc} & \Rv{unseen.dropout.f1} \\
+Sensor scaling                          & \Rv{unseen.scale.auc} & \Rv{unseen.scale.f1} \\
+Abrupt sensor bias                      & \Rv{unseen.absbias.auc} & \Rv{unseen.absbias.f1} \\
+Partial actuator loss                   & \Rv{unseen.ploss.auc} & \Rv{unseen.ploss.f1} \\
+Compound (drift $+$ noise)              & \Rv{unseen.cnd.auc} & \Rv{unseen.cnd.f1} \\
+Compound (sensor $+$ actuator)          & \Rv{unseen.csa.auc} & \Rv{unseen.csa.f1} \\
+\botrule
+\end{tabular}
+\footnotetext{$F_1$ is evaluated at the threshold selected on the known-fault
+validation split, so a high AUC with a low $F_1$ indicates the ranking transfers
+but the operating point does not.}
+\end{table}
+
+\subsection{Trajectory correction}\label{sec:correctionresults}
+Because the healthy trajectory is available in simulation, correction is
+evaluated against ground truth rather than by inspection. Each faulty episode is
+re-simulated from the same seed with the fault removed, so the healthy twin
+differs only by the fault. With $x$ the healthy signal and $\hat{x}$ the
+corrected estimate,
+\begin{align}
+\mathrm{RMSE}&=\sqrt{\tfrac{1}{T}\textstyle\sum_{t=1}^{T}\left\|x(t)-\hat{x}(t)\right\|^2},
+&
+\mathrm{MAE}&=\tfrac{1}{T}\textstyle\sum_{t=1}^{T}\left\|x(t)-\hat{x}(t)\right\|_1,
+\label{eq:rmse}\\
+\mathrm{NRMSE}&=\frac{\mathrm{RMSE}}{x_{\max}-x_{\min}},
+&
+I_C&=\frac{E_{\mathrm{fault}}-E_{\mathrm{corrected}}}{E_{\mathrm{fault}}}\times100\,\%,
+\label{eq:ic}
+\end{align}
+where $E$ denotes RMSE against the healthy signal. A negative $I_C$ indicates
+that correction increased the error, which occurs when the fault magnitude is
+below the generator's own reconstruction floor.
+
+\begin{table}[h]
+\caption{Correction accuracy against ground-truth healthy trajectories}\label{tab:correction}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Fault & Faulty RMSE & Corrected RMSE & NRMSE & MAE & $I_C$ (\%) \\
+\midrule
+Sensor noise   & \Rv{corr.noise.rmsef} & \Rv{corr.noise.rmsec} & \Rv{corr.noise.nrmse} & \Rv{corr.noise.mae} & \Rv{corr.noise.ic} \\
+Sensor drift   & \Rv{corr.drift.rmsef} & \Rv{corr.drift.rmsec} & \Rv{corr.drift.nrmse} & \Rv{corr.drift.mae} & \Rv{corr.drift.ic} \\
+Stuck actuator & \Rv{corr.stuck.rmsef} & \Rv{corr.stuck.rmsec} & \Rv{corr.stuck.nrmse} & \Rv{corr.stuck.mae} & \Rv{corr.stuck.ic} \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_correction}
+\caption{Healthy ground truth (black), faulty (red) and GAN-corrected (green)
+trajectories across the five state channels. Distance between the green and
+black curves is quantified in Table~\ref{tab:correction}.}
+\label{fig:correction}
+\end{figure}
+
+\subsection{Closed-loop control performance}\label{sec:closedloop}
+The corrected state is returned to the controller of \eqref{eq:controller} and
+the loop is evaluated on tracking error $e(t)=x_d(t)-x(t)$ using
+\begin{equation}
+\mathrm{IAE}=\int_0^{T}\!\left|e(t)\right|dt,\quad
+\mathrm{ISE}=\int_0^{T}\!e^2(t)\,dt,\quad
+\mathrm{ITAE}=\int_0^{T}\!t\left|e(t)\right|dt,
+\label{eq:iae}
+\end{equation}
+together with maximum overshoot and control effort
+$E_u=\int_0^{T}u^2(t)\,dt$. Four cases are compared: healthy loop; faulty
+loop without correction; faulty loop with GAN correction; and faulty loop with a
+conventional model-based detector, implemented as a Luenberger-observer residual
+generator on the linearised plant.
+
+Because the latent search costs more than one sampling period
+(Section~\ref{sec:compute}), the monitor is evaluated every ten steps and the
+correction is held between updates.
+
+\begin{table}[h]
+\caption{Closed-loop performance under fault}\label{tab:closedloop}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Case & IAE & ISE & ITAE & Overshoot (\%) & $E_u$ \\
+\midrule
+Healthy                        & \Rv{cl.healthy.iae} & \Rv{cl.healthy.ise} & \Rv{cl.healthy.itae} & \Rv{cl.healthy.over} & \Rv{cl.healthy.eu} \\
+Fault, no correction           & \Rv{cl.fault.iae} & \Rv{cl.fault.ise} & \Rv{cl.fault.itae} & \Rv{cl.fault.over} & \Rv{cl.fault.eu} \\
+Fault $+$ GAN correction       & \Rv{cl.gan.iae} & \Rv{cl.gan.ise} & \Rv{cl.gan.itae} & \Rv{cl.gan.over} & \Rv{cl.gan.eu} \\
+Fault $+$ model-based detector & \Rv{cl.model.iae} & \Rv{cl.model.ise} & \Rv{cl.model.itae} & \Rv{cl.model.over} & \Rv{cl.model.eu} \\
+\botrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_closedloop}
+\caption{Closed-loop cart position under a step reference: healthy loop, faulty
+loop without correction, faulty loop with GAN correction, and faulty loop with
+the observer-based detector.}
+\label{fig:closedloopfig}
+\end{figure}
+
+\subsection{Ablation study}\label{sec:ablation}
+
+\begin{table}[h]
+\caption{Ablation of the correction objective \eqref{eq:correction}}\label{tab:ablation}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Objective & Corrected RMSE & Smoothness & Physics residual & AUC \\
+\midrule
+$\mathcal{L}_{\mathrm{rec}}$ only                                & \Rv{abl.rec.rmse} & \Rv{abl.rec.smooth} & \Rv{abl.rec.phys} & \Rv{abl.rec.auc} \\
+$+\;\mathcal{L}_{\mathrm{adv}}$                                  & \Rv{abl.adv.rmse} & \Rv{abl.adv.smooth} & \Rv{abl.adv.phys} & \Rv{abl.adv.auc} \\
+$+\;\mathcal{L}_{\mathrm{smooth}}$                               & \Rv{abl.smooth.rmse} & \Rv{abl.smooth.smooth} & \Rv{abl.smooth.phys} & \Rv{abl.smooth.auc} \\
+$+\;\mathcal{L}_{\mathrm{phys}}$ (full)                          & \Rv{abl.full.rmse} & \Rv{abl.full.smooth} & \Rv{abl.full.phys} & \Rv{abl.full.auc} \\
+\botrule
+\end{tabular}
+\end{table}
+
+\subsection{Computational analysis}\label{sec:compute}
+
+\begin{table}[h]
+\caption{Measured computational cost}\label{tab:compute}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Quantity & Value \\
+\midrule
+Training time (total)              & \Rv{comp.train} \\
+Detection time per window $t_{\mathrm{detect}}$ & \Rv{comp.detect} \\
+Correction time per window $t_{\mathrm{correct}}$ & \Rv{comp.correct} \\
+Peak memory                        & \Rv{comp.mem} \\
+Sampling period $T_s$              & \Rv{comp.ts} \\
+Maximum sustainable sampling rate  & \Rv{comp.maxrate} \\
+Real time at $T_s$?                & \Rv{comp.realtime} \\
+\botrule
+\end{tabular}
+\footnotetext{The real-time claim holds only if
+$t_{\mathrm{detect}}+t_{\mathrm{correct}}<T_s$. Where it does not, the
+deployment is a prototype Simulink integration and the encoder amortisation of
+Section~\ref{sec:conclusion} is a requirement rather than future work.}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Discussion and limitations}\label{sec:discussion}
+
+The discriminator score is a weak detector because it is trained to separate
+real data from the generator's samples rather than from real faults. Measuring
+whether the normal-trained generator can \emph{reproduce} a window is the more
+informative test, and this is the reason reconstruction scoring is used in the
+AnoGAN family \cite{schlegl2017anogan}.
+
+Four limitations remain. First, the plant is a simulated CartPole;
+hardware-in-the-loop validation is not yet performed. Second, the per-window
+latent search is an inference-time optimisation, so cost scales with the step
+and restart budget; the numbers in Table~\ref{tab:compute} determine whether the
+monitor is deployable at the plant's sampling rate. Third, the physics term
+\eqref{eq:lphys} assumes the nominal plant parameters are known; under parameter
+mismatch it becomes a biased constraint, and quantifying that sensitivity is left
+open. Fourth, correction cannot improve on the generator's own reconstruction
+floor, so for faults whose magnitude is below that floor the corrected signal is
+worse than the faulty one --- visible as a negative $I_C$ in
+Table~\ref{tab:correction}. A deployment would gate correction on the measured
+fault magnitude rather than applying it unconditionally.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusion and future work}\label{sec:conclusion}
+
+We presented a physics-informed LSTM--GAN that learns closed-loop control-system
+dynamics from healthy data alone and reuses a generator latent search both to
+detect faults, by reconstruction residual, and to correct them under a
+dynamics-consistent objective. Detection is compared against reconstruction
+baselines rather than only against the discriminator score; correction is
+measured against ground truth; and the corrected state is evaluated in the
+closed loop that the title claims.
+
+Future work will (i) amortise the latent search with a trained encoder in the
+spirit of f-AnoGAN \cite{schlegl2019fanogan} for real-time scoring; (ii) quantify
+sensitivity of the physics term to plant-parameter mismatch; (iii) gate
+correction on estimated fault magnitude so that it cannot degrade sub-floor
+faults; and (iv) deploy the monitor on a hardware-in-the-loop Simulink plant.
+
+\section*{Declarations}
+\begin{itemize}
+\item Funding: the authors received no specific grant from any funding agency
+in the public, commercial or not-for-profit sectors.
+\item Conflict of interest: the authors declare no competing interests.
+\item Ethics approval: not applicable; this study involves no human or animal
+subjects.
+\item Data availability: no external dataset was used. All trajectories are
+generated by the simulation code; see \texttt{run\_experiments.py}.
+\item Code availability: the implementation is publicly available at
+\url{https://github.com/saugnik/Control_System_GAN}.
+\item Author contribution: S.A. contributed conceptualization, methodology,
+software, validation and writing -- original draft. D.K. contributed formal
+analysis, investigation and writing -- review \& editing. Both authors read and
+approved the final manuscript.
+\end{itemize}
+
+%% BioMed_Central_Bib_Style_v1.01
+
+\begin{thebibliography}{26}
+% BibTex style file: bmc-mathphys.bst (version 2.1), 2014-07-24
+\ifx \bisbn   \undefined \def \bisbn  #1{ISBN #1}\fi
+\ifx \binits  \undefined \def \binits#1{#1}\fi
+\ifx \bauthor  \undefined \def \bauthor#1{#1}\fi
+\ifx \batitle  \undefined \def \batitle#1{#1}\fi
+\ifx \bjtitle  \undefined \def \bjtitle#1{#1}\fi
+\ifx \bvolume  \undefined \def \bvolume#1{\textbf{#1}}\fi
+\ifx \byear  \undefined \def \byear#1{#1}\fi
+\ifx \bissue  \undefined \def \bissue#1{#1}\fi
+\ifx \bfpage  \undefined \def \bfpage#1{#1}\fi
+\ifx \blpage  \undefined \def \blpage #1{#1}\fi
+\ifx \burl  \undefined \def \burl#1{\textsf{#1}}\fi
+\ifx \doiurl  \undefined \def \doiurl#1{\url{https://doi.org/#1}}\fi
+\ifx \betal  \undefined \def \betal{\textit{et al.}}\fi
+\ifx \binstitute  \undefined \def \binstitute#1{#1}\fi
+\ifx \binstitutionaled  \undefined \def \binstitutionaled#1{#1}\fi
+\ifx \bctitle  \undefined \def \bctitle#1{#1}\fi
+\ifx \beditor  \undefined \def \beditor#1{#1}\fi
+\ifx \bpublisher  \undefined \def \bpublisher#1{#1}\fi
+\ifx \bbtitle  \undefined \def \bbtitle#1{#1}\fi
+\ifx \bedition  \undefined \def \bedition#1{#1}\fi
+\ifx \bseriesno  \undefined \def \bseriesno#1{#1}\fi
+\ifx \blocation  \undefined \def \blocation#1{#1}\fi
+\ifx \bsertitle  \undefined \def \bsertitle#1{#1}\fi
+\ifx \bsnm \undefined \def \bsnm#1{#1}\fi
+\ifx \bsuffix \undefined \def \bsuffix#1{#1}\fi
+\ifx \bparticle \undefined \def \bparticle#1{#1}\fi
+\ifx \barticle \undefined \def \barticle#1{#1}\fi
+\bibcommenthead
+\ifx \bconfdate \undefined \def \bconfdate #1{#1}\fi
+\ifx \botherref \undefined \def \botherref #1{#1}\fi
+\ifx \url \undefined \def \url#1{\textsf{#1}}\fi
+\ifx \bchapter \undefined \def \bchapter#1{#1}\fi
+\ifx \bbook \undefined \def \bbook#1{#1}\fi
+\ifx \bcomment \undefined \def \bcomment#1{#1}\fi
+\ifx \oauthor \undefined \def \oauthor#1{#1}\fi
+\ifx \citeauthoryear \undefined \def \citeauthoryear#1{#1}\fi
+\ifx \endbibitem  \undefined \def \endbibitem {}\fi
+\ifx \bconflocation  \undefined \def \bconflocation#1{#1}\fi
+\ifx \arxivurl  \undefined \def \arxivurl#1{\textsf{#1}}\fi
+\csname PreBibitemsHook\endcsname
+
+%%% 1
+\bibitem[\protect\citeauthoryear{Yuan and Gan}{2013}]{yuan2013adrc}
+\begin{bchapter}
+\bauthor{\bsnm{Yuan}, \binits{G.}},
+\bauthor{\bsnm{Gan}, \binits{M.}}:
+\bctitle{Active disturbance rejection controller design for circulating
+  fluidized bed boiler combustion system}.
+In: \bbtitle{Proc. 32nd Chinese Control Conf. (CCC)},
+\bconflocation{Xi'an, China}
+(\byear{2013})
+\end{bchapter}
+\endbibitem
+
+%%% 2
+\bibitem[\protect\citeauthoryear{Ishikura et~al.}{2019}]{ishikura2019crane}
+\begin{bchapter}
+\bauthor{\bsnm{Ishikura}, \binits{S.}},
+\bauthor{\bsnm{Chen}, \binits{G.}},
+\bauthor{\bsnm{Takami}, \binits{I.}}:
+\bctitle{Adaptive control for jib crane system with rope hoisting and uncertain
+  parameters}.
+In: \bbtitle{Proc. Int. Conf. Mechatronics, Robotics and Systems Engineering
+  (MoRSE)},
+\bconflocation{Bali, Indonesia}
+(\byear{2019})
+\end{bchapter}
+\endbibitem
+
+%%% 3
+\bibitem[\protect\citeauthoryear{Li et~al.}{2010}]{li2010dcmotor}
+\begin{bchapter}
+\bauthor{\bsnm{Li}, \binits{Z.}},
+\bauthor{\bsnm{Chen}, \binits{J.}},
+\bauthor{\bsnm{Gan}, \binits{M.}},
+\bauthor{\bsnm{Fang}, \binits{H.}},
+\bauthor{\bsnm{Zhang}, \binits{G.}}:
+\bctitle{Adaptive robust dynamic surface control of {DC} torque motors with
+  true parameter estimates}.
+In: \bbtitle{Proc. American Control Conf. (ACC)},
+\bconflocation{Baltimore, MD, USA}
+(\byear{2010})
+\end{bchapter}
+\endbibitem
+
+%%% 4
+\bibitem[\protect\citeauthoryear{Zhu et~al.}{2015}]{zhu2015irl}
+\begin{botherref}
+\oauthor{\bsnm{Zhu}, \binits{L.M.}},
+\oauthor{\bsnm{Modares}, \binits{H.}},
+\oauthor{\bsnm{Peen}, \binits{G.O.}},
+\oauthor{\bsnm{Lewis}, \binits{F.L.}},
+\oauthor{\bsnm{Yue}, \binits{B.}}:
+Adaptive suboptimal output-feedback control for linear systems using integral
+  reinforcement learning.
+IEEE Trans. Control Syst. Technol.
+\textbf{23}(1)
+(2015)
+\end{botherref}
+\endbibitem
+
+%%% 5
+\bibitem[\protect\citeauthoryear{Zhang and Gan}{2019}]{zhang2019datadriven}
+\begin{botherref}
+\oauthor{\bsnm{Zhang}, \binits{M.}},
+\oauthor{\bsnm{Gan}, \binits{M.-G.}}:
+Data-driven adaptive optimal control for linear systems with structured
+  time-varying uncertainty.
+IEEE Access
+\textbf{7}
+(2019)
+\end{botherref}
+\endbibitem
+
+%%% 6
+\bibitem[\protect\citeauthoryear{Qiao et~al.}{2014}]{qiao2014smc}
+\begin{bchapter}
+\bauthor{\bsnm{Qiao}, \binits{Z.}},
+\bauthor{\bsnm{Gan}, \binits{M.}},
+\bauthor{\bsnm{Wang}, \binits{C.}}:
+\bctitle{Sliding mode control using linear extended state observer and
+  hysteresis compensator based on {Bouc-Wen} model in sinusoidal position
+  control of a piezoelectric actuator}.
+In: \bbtitle{Proc. 33rd Chinese Control Conf. (CCC)},
+\bconflocation{Nanjing, China}
+(\byear{2014})
+\end{bchapter}
+\endbibitem
+
+%%% 7
+\bibitem[\protect\citeauthoryear{Zhang et~al.}{2020}]{zhang2020gearbox}
+\begin{bchapter}
+\bauthor{\bsnm{Zhang}, \binits{X.}},
+\bauthor{\bsnm{Wu}, \binits{P.}},
+\bauthor{\bsnm{He}, \binits{J.}},
+\bauthor{\bsnm{Lou}, \binits{S.}},
+\bauthor{\bsnm{Gao}, \binits{J.}}:
+\bctitle{A {GAN} based fault detection of wind turbines gearbox}.
+In: \bbtitle{Proc. Int. Conf. Information, Cybernetics, and Computational
+  Social Systems (ICCSS)}
+(\byear{2020})
+\end{bchapter}
+\endbibitem
+
+%%% 8
+\bibitem[\protect\citeauthoryear{Li et~al.}{2024}]{li2024uav}
+\begin{botherref}
+\oauthor{\bsnm{Li}, \binits{C.}},
+\oauthor{\bsnm{Luo}, \binits{K.}},
+\oauthor{\bsnm{Yang}, \binits{L.}},
+\oauthor{\bsnm{Li}, \binits{S.}},
+\oauthor{\bsnm{Wang}, \binits{H.}},
+\oauthor{\bsnm{Zhang}, \binits{X.}},
+\oauthor{\bsnm{Liao}, \binits{Z.}}:
+A zero-shot fault detection method for {UAV} sensors based on a novel
+  {CVAE-GAN} model.
+IEEE Sensors J.
+\textbf{24}(14)
+(2024)
+\end{botherref}
+\endbibitem
+
+%%% 9
+\bibitem[\protect\citeauthoryear{Goodfellow et~al.}{2014}]{goodfellow2014gan}
+\begin{bchapter}
+\bauthor{\bsnm{Goodfellow}, \binits{I.J.}},
+\bauthor{\bsnm{Pouget-Abadie}, \binits{J.}},
+\bauthor{\bsnm{Mirza}, \binits{M.}},
+\bauthor{\bsnm{Xu}, \binits{B.}},
+\bauthor{\bsnm{Warde-Farley}, \binits{D.}},
+\bauthor{\bsnm{Ozair}, \binits{S.}},
+\bauthor{\bsnm{Courville}, \binits{A.}},
+\bauthor{\bsnm{Bengio}, \binits{Y.}}:
+\bctitle{Generative adversarial nets}.
+In: \bbtitle{Adv. Neural Inf. Process. Syst. (NeurIPS)},
+vol. \bseriesno{27}
+(\byear{2014})
+\end{bchapter}
+\endbibitem
+
+%%% 10
+\bibitem[\protect\citeauthoryear{Creswell et~al.}{2018}]{creswell2018overview}
+\begin{barticle}
+\bauthor{\bsnm{Creswell}, \binits{A.}},
+\bauthor{\bsnm{White}, \binits{T.}},
+\bauthor{\bsnm{Dumoulin}, \binits{V.}},
+\bauthor{\bsnm{Arulkumaran}, \binits{K.}},
+\bauthor{\bsnm{Sengupta}, \binits{B.}},
+\bauthor{\bsnm{Bharath}, \binits{A.A.}}:
+\batitle{Generative adversarial networks: An overview}.
+\bjtitle{IEEE Signal Process. Mag.}
+\bvolume{35}(\bissue{1}),
+\bfpage{53}--\blpage{65}
+(\byear{2018})
+\end{barticle}
+\endbibitem
+
+%%% 11
+\bibitem[\protect\citeauthoryear{Schlegl et~al.}{2017}]{schlegl2017anogan}
+\begin{bchapter}
+\bauthor{\bsnm{Schlegl}, \binits{T.}},
+\bauthor{\bsnm{Seeb\"ock}, \binits{P.}},
+\bauthor{\bsnm{Waldstein}, \binits{S.M.}},
+\bauthor{\bsnm{Schmidt-Erfurth}, \binits{U.}},
+\bauthor{\bsnm{Langs}, \binits{G.}}:
+\bctitle{Unsupervised anomaly detection with generative adversarial networks to
+  guide marker discovery}.
+In: \bbtitle{Proc. Int. Conf. Information Processing in Medical Imaging
+  (IPMI)},
+pp. \bfpage{146}--\blpage{157}
+(\byear{2017})
+\end{bchapter}
+\endbibitem
+
+%%% 12
+\bibitem[\protect\citeauthoryear{Schlegl et~al.}{2019}]{schlegl2019fanogan}
+\begin{barticle}
+\bauthor{\bsnm{Schlegl}, \binits{T.}},
+\bauthor{\bsnm{Seeb\"ock}, \binits{P.}},
+\bauthor{\bsnm{Waldstein}, \binits{S.M.}},
+\bauthor{\bsnm{Langs}, \binits{G.}},
+\bauthor{\bsnm{Schmidt-Erfurth}, \binits{U.}}:
+\batitle{f-{AnoGAN}: Fast unsupervised anomaly detection with generative
+  adversarial networks}.
+\bjtitle{Med. Image Anal.}
+\bvolume{54},
+\bfpage{30}--\blpage{44}
+(\byear{2019})
+\end{barticle}
+\endbibitem
+
+%%% 13
+\bibitem[\protect\citeauthoryear{Wei et~al.}{2023}]{wei2023tffdgan}
+\begin{botherref}
+\oauthor{\bsnm{Wei}, \binits{Z.}},
+\oauthor{\bsnm{Ma}, \binits{J.}},
+\oauthor{\bsnm{Yang}, \binits{B.}}:
+{TF-FDGAN}: Unsupervised bearing fault detection based on time-frequency
+  transform and generative adversarial networks.
+arXiv preprint
+(2023)
+\end{botherref}
+\endbibitem
+
+%%% 14
+\bibitem[\protect\citeauthoryear{Li et~al.}{2019}]{li2019madgan}
+\begin{bchapter}
+\bauthor{\bsnm{Li}, \binits{D.}},
+\bauthor{\bsnm{Chen}, \binits{D.}},
+\bauthor{\bsnm{Jin}, \binits{B.}},
+\bauthor{\bsnm{Shi}, \binits{L.}},
+\bauthor{\bsnm{Goh}, \binits{J.}},
+\bauthor{\bsnm{Ng}, \binits{S.-K.}}:
+\bctitle{{MAD-GAN}: Multivariate anomaly detection for time series data with
+  generative adversarial networks}.
+In: \bbtitle{Proc. Int. Conf. Artificial Neural Networks (ICANN)},
+pp. \bfpage{703}--\blpage{716}
+(\byear{2019})
+\end{bchapter}
+\endbibitem
+
+%%% 15
+\bibitem[\protect\citeauthoryear{Raissi et~al.}{2019}]{raissi2019pinn}
+\begin{barticle}
+\bauthor{\bsnm{Raissi}, \binits{M.}},
+\bauthor{\bsnm{Perdikaris}, \binits{P.}},
+\bauthor{\bsnm{Karniadakis}, \binits{G.E.}}:
+\batitle{Physics-informed neural networks: A deep learning framework for
+  solving forward and inverse problems involving nonlinear partial differential
+  equations}.
+\bjtitle{J. Comput. Phys.}
+\bvolume{378},
+\bfpage{686}--\blpage{707}
+(\byear{2019})
+\end{barticle}
+\endbibitem
+
+%%% 16
+\bibitem[\protect\citeauthoryear{Malhotra et~al.}{2016}]{malhotra2016lstmae}
+\begin{bchapter}
+\bauthor{\bsnm{Malhotra}, \binits{P.}},
+\bauthor{\bsnm{Ramakrishnan}, \binits{A.}},
+\bauthor{\bsnm{Anand}, \binits{G.}},
+\bauthor{\bsnm{Vig}, \binits{L.}},
+\bauthor{\bsnm{Agarwal}, \binits{P.}},
+\bauthor{\bsnm{Shroff}, \binits{G.}}:
+\bctitle{{LSTM}-based encoder-decoder for multi-sensor anomaly detection}.
+In: \bbtitle{ICML Anomaly Detection Workshop}
+(\byear{2016})
+\end{bchapter}
+\endbibitem
+
+%%% 17
+\bibitem[\protect\citeauthoryear{Liu et~al.}{2008}]{liu2008iforest}
+\begin{bchapter}
+\bauthor{\bsnm{Liu}, \binits{F.T.}},
+\bauthor{\bsnm{Ting}, \binits{K.M.}},
+\bauthor{\bsnm{Zhou}, \binits{Z.-H.}}:
+\bctitle{Isolation forest}.
+In: \bbtitle{Proc. IEEE Int. Conf. Data Mining (ICDM)},
+pp. \bfpage{413}--\blpage{422}
+(\byear{2008})
+\end{bchapter}
+\endbibitem
+
+%%% 18
+\bibitem[\protect\citeauthoryear{Sch\"olkopf et~al.}{2001}]{scholkopf2001ocsvm}
+\begin{barticle}
+\bauthor{\bsnm{Sch\"olkopf}, \binits{B.}},
+\bauthor{\bsnm{Platt}, \binits{J.C.}},
+\bauthor{\bsnm{Shawe-Taylor}, \binits{J.}},
+\bauthor{\bsnm{Smola}, \binits{A.J.}},
+\bauthor{\bsnm{Williamson}, \binits{R.C.}}:
+\batitle{Estimating the support of a high-dimensional distribution}.
+\bjtitle{Neural Comput.}
+\bvolume{13}(\bissue{7}),
+\bfpage{1443}--\blpage{1471}
+(\byear{2001})
+\end{barticle}
+\endbibitem
+
+%%% 19
+\bibitem[\protect\citeauthoryear{Chang et~al.}{2024}]{chang2024sandsea}
+\begin{botherref}
+\oauthor{\bsnm{Chang}, \binits{F.}},
+\oauthor{\bsnm{Wang}, \binits{X.}},
+\oauthor{\bsnm{Kang}, \binits{M.}},
+\oauthor{\bsnm{Tao}, \binits{Y.}},
+\oauthor{\bsnm{Yang}, \binits{J.}},
+\oauthor{\bsnm{Lei}, \binits{J.}},
+\oauthor{\bsnm{Wang}, \binits{F.-Y.}}:
+Smart management of sand-breaking systems for {Taklimakan} {SandSea} highway: A
+  parallel intelligence and fuzzy control approach.
+IEEE Trans. Comput. Social Syst.
+\textbf{11}(6)
+(2024)
+\end{botherref}
+\endbibitem
+
+%%% 20
+\bibitem[\protect\citeauthoryear{Huang and Gan}{2019}]{huang2019traffic}
+\begin{bchapter}
+\bauthor{\bsnm{Huang}, \binits{Y.}},
+\bauthor{\bsnm{Gan}, \binits{L.}}:
+\bctitle{Design of traffic coordination control structure based on
+  multi-agent}.
+In: \bbtitle{Proc. Int. Conf. Information Technology and Computer Application
+  (ITCA)}
+(\byear{2019})
+\end{bchapter}
+\endbibitem
+
+%%% 21
+\bibitem[\protect\citeauthoryear{Zhou et~al.}{2017}]{zhou2017dmpc}
+\begin{bchapter}
+\bauthor{\bsnm{Zhou}, \binits{Y.}},
+\bauthor{\bsnm{Li}, \binits{D.}},
+\bauthor{\bsnm{Xi}, \binits{Y.}},
+\bauthor{\bsnm{Cen}, \binits{L.}},
+\bauthor{\bsnm{Xu}, \binits{Y.}},
+\bauthor{\bsnm{Gan}, \binits{Z.}}:
+\bctitle{Distributed model predictive control for nonlinear networked systems
+  with asynchronous communication}.
+In: \bbtitle{Proc. 36th Chinese Control Conf. (CCC)},
+\bconflocation{Dalian, China}
+(\byear{2017})
+\end{bchapter}
+\endbibitem
+
+%%% 22
+\bibitem[\protect\citeauthoryear{Hochreiter and
+  Schmidhuber}{1997}]{hochreiter1997lstm}
+\begin{barticle}
+\bauthor{\bsnm{Hochreiter}, \binits{S.}},
+\bauthor{\bsnm{Schmidhuber}, \binits{J.}}:
+\batitle{Long short-term memory}.
+\bjtitle{Neural Comput.}
+\bvolume{9}(\bissue{8}),
+\bfpage{1735}--\blpage{1780}
+(\byear{1997})
+\end{barticle}
+\endbibitem
+
+%%% 23
+\bibitem[\protect\citeauthoryear{Barto et~al.}{1983}]{barto1983cartpole}
+\begin{barticle}
+\bauthor{\bsnm{Barto}, \binits{A.G.}},
+\bauthor{\bsnm{Sutton}, \binits{R.S.}},
+\bauthor{\bsnm{Anderson}, \binits{C.W.}}:
+\batitle{Neuronlike adaptive elements that can solve difficult learning control
+  problems}.
+\bjtitle{IEEE Trans. Syst., Man, Cybern.}
+\bvolume{SMC-13}(\bissue{5}),
+\bfpage{834}--\blpage{846}
+(\byear{1983})
+\end{barticle}
+\endbibitem
+
+%%% 24
+\bibitem[\protect\citeauthoryear{Brockman et~al.}{2016}]{brockman2016gym}
+\begin{botherref}
+\oauthor{\bsnm{Brockman}, \binits{G.}},
+\oauthor{\bsnm{Cheung}, \binits{V.}},
+\oauthor{\bsnm{Pettersson}, \binits{L.}},
+\oauthor{\bsnm{Schneider}, \binits{J.}},
+\oauthor{\bsnm{Schulman}, \binits{J.}},
+\oauthor{\bsnm{Tang}, \binits{J.}},
+\oauthor{\bsnm{Zaremba}, \binits{W.}}:
+{OpenAI} {Gym}.
+arXiv:1606.01540
+(2016)
+\end{botherref}
+\endbibitem
+
+%%% 25
+\bibitem[\protect\citeauthoryear{Kingma and Ba}{2015}]{kingma2015adam}
+\begin{bchapter}
+\bauthor{\bsnm{Kingma}, \binits{D.P.}},
+\bauthor{\bsnm{Ba}, \binits{J.}}:
+\bctitle{Adam: A method for stochastic optimization}.
+In: \bbtitle{Proc. Int. Conf. Learning Representations (ICLR)}
+(\byear{2015})
+\end{bchapter}
+\endbibitem
+
+%%% 26
+\bibitem[\protect\citeauthoryear{Youden}{1950}]{youden1950index}
+\begin{barticle}
+\bauthor{\bsnm{Youden}, \binits{W.J.}}:
+\batitle{Index for rating diagnostic tests}.
+\bjtitle{Cancer}
+\bvolume{3}(\bissue{1}),
+\bfpage{32}--\blpage{35}
+(\byear{1950})
+\end{barticle}
+\endbibitem
+
+\end{thebibliography}
+
+\end{document}

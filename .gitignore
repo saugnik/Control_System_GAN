@@ -68,3 +68,25 @@ VersionInfo.xml
 
 # Other
 *.log
+
+# MATLAB codegen / toolchain artefacts pulled into the project tree
+lib/win64/
+networks/cg_dl/
+send.zip
+mydata.zip
+
+# Third-party published papers. These are copyrighted by their publishers and
+# must not be redistributed from this repository; cite them instead.
+Comparative_Analysis_of_Deep_Convolutional_Generative_Adversarial_Network_and_Conditional_Generative_Adversarial_Network_using_Hand_Written_Digits.pdf
+Fault_Detection_For_Dynamic_System_Based_on_Generative_Adversarial_Networks.pdf
+Prediction_and_Optimization_of_Power_Grid_Cross_Section_Exceeding_Limits_based_on_Generative_Adversarial_Networks.pdf
+
+# LaTeX build artefacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
